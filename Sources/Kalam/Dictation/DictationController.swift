@@ -87,7 +87,11 @@ final class DictationController: NSObject, NSMenuDelegate {
     }
 
     private var idleStatus: String {
-        AXIsProcessTrusted() ? (togglesHotkey ? "Press \(hotkeyKey.title) to start and stop dictating" : "Hold \(hotkeyKey.title) to dictate") : "Dictation works in this keyboard only (Accessibility off)"
+        AXIsProcessTrusted()
+            ? (togglesHotkey
+                ? "Press \(hotkeyKey.title) to start and stop dictating"
+                : "Hold \(hotkeyKey.title) to dictate, or double-press for hands-free")
+            : "Dictation works in this keyboard only (Accessibility off)"
     }
 
     func requestAccessibility() {
@@ -130,7 +134,7 @@ final class DictationController: NSObject, NSMenuDelegate {
         transcriber = live
         pressedAt = Date()
         state = .listening
-        overlay.show(.listening, langCode: langShortCode, toggles: togglesHotkey)
+        overlay.show(.listening, langCode: langShortCode, toggles: hotkey.isHandsFree)
         if playsSoundEffects { NSSound(named: "Tink")?.play() }
     }
 
@@ -139,7 +143,7 @@ final class DictationController: NSObject, NSMenuDelegate {
         recorder = nil
         transcriber = nil
         let samples = rec.stop()
-        // A tap shorter than this is almost certainly accidental.
+        // A tap shorter than this is almost certainly accidental (or the first tap of a double-press).
         guard Date().timeIntervalSince(pressedAt) > 0.3 else {
             live.cancel()
             state = .idle
@@ -148,7 +152,7 @@ final class DictationController: NSObject, NSMenuDelegate {
         }
 
         state = .working
-        overlay.show(.working, langCode: langShortCode, toggles: togglesHotkey)
+        overlay.show(.working, langCode: langShortCode, toggles: hotkey.isHandsFree)
         let speechCode = LanguagePreferences.shared.dictationLanguage.speechCode
         Task {
             do {
@@ -225,17 +229,78 @@ final class DictationController: NSObject, NSMenuDelegate {
         }
     }
 
+    private static let kalamMenuBarIcon: NSImage = {
+        if let url = Bundle.main.url(forResource: "MenuBarIcon", withExtension: "pdf"),
+           let image = NSImage(contentsOf: url) {
+            image.size = NSSize(width: 18, height: 18)
+            image.isTemplate = true
+            return image
+        }
+        // Fallback vector renderer matching MenuBarIcon.pdf (nib + 3-bar soundwave)
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            ctx.setFillColor(NSColor.black.cgColor)
+            ctx.saveGState()
+            ctx.translateBy(x: 5.7, y: 9.0)
+            ctx.rotate(by: -0.22)
+            let nib = CGMutablePath()
+            nib.move(to: CGPoint(x: 0.0, y: 6.7))
+            nib.addQuadCurve(to: CGPoint(x: 3.6, y: 0.4), control: CGPoint(x: 2.9, y: 3.6))
+            nib.addLine(to: CGPoint(x: 2.2, y: -4.2))
+            nib.addLine(to: CGPoint(x: -2.2, y: -4.2))
+            nib.addLine(to: CGPoint(x: -3.6, y: 0.4))
+            nib.addQuadCurve(to: CGPoint(x: 0.0, y: 6.7), control: CGPoint(x: -2.9, y: 3.6))
+            nib.closeSubpath()
+            let cutout = CGMutablePath()
+            cutout.addPath(nib)
+            cutout.addEllipse(in: CGRect(x: -0.95, y: -0.65, width: 1.9, height: 1.9))
+            cutout.addRect(CGRect(x: -0.34, y: 0.9, width: 0.68, height: 4.5))
+            ctx.addPath(cutout)
+            ctx.fillPath(using: .evenOdd)
+            ctx.addPath(CGPath(roundedRect: CGRect(x: -2.55, y: -6.2, width: 5.1, height: 1.45),
+                               cornerWidth: 0.72, cornerHeight: 0.72, transform: nil))
+            ctx.fillPath()
+            ctx.restoreGState()
+            for (x, h) in [(11.3, 4.6), (13.6, 9.2), (15.9, 6.0)] as [(CGFloat, CGFloat)] {
+                let w: CGFloat = 1.55
+                ctx.addPath(CGPath(roundedRect: CGRect(x: x - w / 2, y: 9.0 - h / 2, width: w, height: h),
+                                   cornerWidth: w / 2, cornerHeight: w / 2, transform: nil))
+                ctx.fillPath()
+            }
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }()
+
+    private static func tintedMenuBarIcon(_ color: NSColor) -> NSImage {
+        let base = kalamMenuBarIcon
+        let size = base.size
+        let tinted = NSImage(size: size, flipped: false) { rect in
+            base.draw(in: rect)
+            color.set()
+            rect.fill(using: .sourceAtop)
+            return true
+        }
+        tinted.isTemplate = false
+        return tinted
+    }
+
     private func refreshIcon() {
         guard let button = statusItem?.button else { return }
-        let (symbol, tint): (String, NSColor?) = switch state {
-        case .idle: ("waveform", nil)
-        case .listening: ("mic.fill", .systemRed)
-        case .working: ("ellipsis.circle", nil)
+        switch state {
+        case .idle:
+            button.image = Self.kalamMenuBarIcon
+            button.contentTintColor = nil
+        case .listening:
+            button.image = Self.tintedMenuBarIcon(.systemRed)
+            button.contentTintColor = nil
+        case .working:
+            let img = NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: "Transcribing")
+            img?.isTemplate = true
+            button.image = img
+            button.contentTintColor = nil
         }
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Dictation")
-        image?.isTemplate = (tint == nil)
-        button.image = image
-        button.contentTintColor = tint
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {

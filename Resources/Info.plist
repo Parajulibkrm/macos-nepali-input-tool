@@ -30,6 +30,8 @@
     <string>__BUNDLE_ID___Connection</string>
     <key>InputMethodServerControllerClass</key>
     <string>InputController</string>
+    <key>tsInputMethodIconFileKey</key>
+    <string>InputMethodIcon.tiff</string>
     <key>tsInputMethodCharacterRepertoireKey</key>
     <array>
         <string>en</string>

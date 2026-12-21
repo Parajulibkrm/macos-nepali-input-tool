@@ -440,7 +440,7 @@ struct SettingsView: View {
     private var dictationFooter: String {
         let trigger = model.toggles
             ? "Press \(hotkeyHint(model.hotkey)) to start, press again to insert."
-            : "Hold \(hotkeyHint(model.hotkey)) to speak, release to insert."
+            : "Hold \(hotkeyHint(model.hotkey)) to speak, or double-press for hands-free."
         let mode = model.mode == .atOnce
             ? "At Once sends pauses for highest accuracy."
             : "Streaming shows live text as you speak."

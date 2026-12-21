@@ -43,6 +43,8 @@ struct HotkeyKey: Identifiable, Hashable {
 
 /// Hold-to-talk on one key (Right Option by default). Pressing any other key while holding
 /// cancels, so shortcuts that use the same modifier keep working.
+/// In Hold mode, double-pressing the key locks into hands-free toggled dictation until you
+/// press the key again (or press Esc to cancel).
 ///
 /// Events arrive from two places: global monitors (any app, needs Accessibility) and the
 /// input method itself while it's the active keyboard (no permission needed). When both
@@ -54,22 +56,45 @@ final class Hotkey {
 
     /// Press once to start and again to stop, instead of holding. Esc cancels.
     var toggles = false {
-        didSet { if toggles != oldValue, held { held = false; onCancel() } }
+        didSet {
+            guard toggles != oldValue else { return }
+            lastQuickTapAt = nil
+            lockedHandsFree = false
+            downAt = nil
+            if held { held = false; onCancel() }
+        }
     }
 
+    /// True while dictation is running hands-free (either Toggle mode or double-press lock in Hold mode).
+    var isHandsFree: Bool { toggles || lockedHandsFree }
+
     /// Forget a press that the dictation controller refused (e.g. no microphone access).
-    func reset() { held = false }
+    func reset() {
+        held = false
+        lockedHandsFree = false
+        lastQuickTapAt = nil
+        downAt = nil
+    }
 
     var key = HotkeyKey.default {
         didSet {
             guard key != oldValue else { return }
+            lastQuickTapAt = nil
+            lockedHandsFree = false
+            downAt = nil
             // Changing the key mid-hold must not leave a recording running.
             if held { held = false; onCancel() }
         }
     }
     private var monitors: [Any] = []
     private var held = false
+    private var lockedHandsFree = false
+    private var downAt: TimeInterval?
+    private var lastQuickTapAt: TimeInterval?
     private var lastTimestamp: TimeInterval = -1
+
+    private static let quickTapMaxDuration: TimeInterval = 0.30
+    private static let doubleTapWindow: TimeInterval = 0.38
 
     var isMonitoringGlobally: Bool { !monitors.isEmpty }
 
@@ -98,35 +123,71 @@ final class Hotkey {
             // counts as a release when the twin key (e.g. Left Option) is what keeps the flag set.
             let down = raw & key.mask != 0
             if let flag = key.flag, e.modifierFlags.contains(flag), !down, raw & key.otherMask == 0 { return }
-            changed(down: down)
+            changed(down: down, at: e.timestamp)
         } else {
             switch e.type {
             case .keyDown:
-                if e.keyCode == key.keyCode { if !e.isARepeat { changed(down: true) } }
+                if e.keyCode == key.keyCode { if !e.isARepeat { changed(down: true, at: e.timestamp) } }
                 else { otherKey(escape: e.keyCode == 53) }
             case .keyUp:
-                if e.keyCode == key.keyCode { changed(down: false) }
+                if e.keyCode == key.keyCode { changed(down: false, at: e.timestamp) }
             default:
                 break
             }
         }
     }
 
-    private func changed(down: Bool) {
+    private func changed(down: Bool, at now: TimeInterval) {
         if toggles {
             guard down else { return }
             if held { held = false; onRelease() } else { held = true; onPress() }
-        } else if down && !held {
-            held = true; onPress()
+            return
+        }
+
+        // Hold mode: if already locked hands-free via double-press, ignore release and stop on next press.
+        if lockedHandsFree {
+            guard down else { return }
+            lockedHandsFree = false
+            held = false
+            downAt = nil
+            lastQuickTapAt = nil
+            onRelease()
+            return
+        }
+
+        if down && !held {
+            if let prev = lastQuickTapAt, now - prev <= Self.doubleTapWindow {
+                // Second tap within the double-tap window: lock into hands-free mode.
+                lastQuickTapAt = nil
+                lockedHandsFree = true
+                held = true
+                downAt = now
+                onPress()
+            } else {
+                held = true
+                downAt = now
+                onPress()
+            }
         } else if !down && held {
-            held = false; onRelease()
+            held = false
+            if let started = downAt, now - started <= Self.quickTapMaxDuration {
+                lastQuickTapAt = now
+            } else {
+                lastQuickTapAt = nil
+            }
+            downAt = nil
+            onRelease()
         }
     }
 
     private func otherKey(escape: Bool) {
-        // Toggled dictation keeps running while you press other keys; only Esc cancels it.
-        guard held, !toggles || escape else { return }
+        // Another key breaks any pending double-tap sequence so modifier shortcuts never misfire.
+        lastQuickTapAt = nil
+        // Toggled or double-press hands-free dictation keeps running while you press other keys; only Esc cancels it.
+        guard held, !isHandsFree || escape else { return }
         held = false
+        lockedHandsFree = false
+        downAt = nil
         onCancel()
     }
 }
