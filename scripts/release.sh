@@ -31,8 +31,11 @@ packaging/pkg/build-pkg.sh "$APP" "$LAUNCHER" "$PKG" "$INSTALLER_IDENTITY"
 if [ -n "$INSTALLER_IDENTITY" ] && [ -n "$NOTARY_PROFILE" ]; then
   xcrun notarytool submit "$PKG" --keychain-profile "$NOTARY_PROFILE" --wait
   xcrun stapler staple "$PKG"
+elif [ -n "$INSTALLER_IDENTITY" ] && [ -n "${NOTARY_APPLE_ID:-}" ] && [ -n "${NOTARY_PASSWORD:-}" ] && [ -n "${NOTARY_TEAM_ID:-}" ]; then
+  xcrun notarytool submit "$PKG" --apple-id "$NOTARY_APPLE_ID" --password "$NOTARY_PASSWORD" --team-id "$NOTARY_TEAM_ID" --wait
+  xcrun stapler staple "$PKG"
 else
-  echo "warning: pkg not notarized (needs INSTALLER_IDENTITY and NOTARY_PROFILE)" >&2
+  echo "warning: pkg not notarized (needs INSTALLER_IDENTITY and NOTARY_PROFILE or NOTARY_APPLE_ID/PASSWORD/TEAM_ID)" >&2
 fi
 
 shasum -a 256 "$PKG"

@@ -9,8 +9,6 @@ jobs:
     runs-on: macos-latest
     permissions:
       contents: write
-    env:
-      NOTARY_PROFILE: ci
     steps:
       - uses: actions/checkout@v4
 
@@ -32,16 +30,11 @@ jobs:
           echo "$INSTALLER_CERT_P12" | base64 --decode > "$RUNNER_TEMP/installer.p12"
           security import "$RUNNER_TEMP/installer.p12" -k "$KC" -P "$INSTALLER_CERT_PASSWORD" -T /usr/bin/productbuild
           security set-key-partition-list -S apple-tool:,apple: -s -k ci "$KC"
-          xcrun notarytool store-credentials "$NOTARY_PROFILE" \
-            --apple-id "$NOTARY_APPLE_ID" --password "$NOTARY_PASSWORD" --team-id "$NOTARY_TEAM_ID"
         env:
           APP_CERT_P12: ${{ secrets.APP_CERT_P12 }}
           INSTALLER_CERT_P12: ${{ secrets.INSTALLER_CERT_P12 }}
           APP_CERT_PASSWORD: ${{ secrets.APP_CERT_PASSWORD }}
           INSTALLER_CERT_PASSWORD: ${{ secrets.INSTALLER_CERT_PASSWORD }}
-          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
-          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
-          NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
 
       - name: Generate version
         id: tag
@@ -51,6 +44,10 @@ jobs:
         run: |
           VERSION="${{ steps.tag.outputs.version }}" scripts/release.sh
           mv dist/NepaliInput-*.pkg dist/NepaliInput.pkg
+        env:
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+          NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
 
       - name: Create Release
         uses: softprops/action-gh-release@v1
