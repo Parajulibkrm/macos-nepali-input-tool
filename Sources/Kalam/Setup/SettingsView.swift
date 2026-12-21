@@ -119,17 +119,16 @@ private func appVersion() -> String {
     Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
 }
 
-/// Scrollable settings pane: capped content column, clears the transparent titlebar at the top.
+/// Scrollable settings pane: uses full available width, clears the transparent titlebar at the top.
 private struct SettingsPaneContainer<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         ScrollView {
             content()
-                .padding(.horizontal, 24)
+                .padding(.horizontal, 28)
                 .padding(.top, 40)
                 .padding(.bottom, 24)
-                .frame(maxWidth: 720, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
         }
     }
@@ -479,7 +478,7 @@ struct SettingsView: View {
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
-                        .frame(width: 160)
+                        .fixedSize()
                     }
                     SettingsRow("Mode", icon: "doc.text.fill", iconColor: .teal) {
                         Picker("", selection: modeSelection) {
@@ -488,7 +487,7 @@ struct SettingsView: View {
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
-                        .frame(width: 170)
+                        .fixedSize()
                     }
                     SettingsRow("Sound Effects",
                                 icon: "speaker.wave.2.fill",
@@ -518,7 +517,7 @@ struct LanguagesSettingsView: View {
         var title: String {
             switch self {
             case .all: return "All"
-            case .typeAndSpeak: return "Type & Speak"
+            case .typeAndSpeak: return "Typing"
             case .speakOnly: return "Voice"
             }
         }
@@ -819,6 +818,7 @@ struct LanguagesSettingsView: View {
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
+                    .frame(minWidth: 160, maxWidth: .infinity)
                     .background(
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .fill(Color.secondary.opacity(0.10))
@@ -830,8 +830,10 @@ struct LanguagesSettingsView: View {
                         Text(CapabilityFilter.speakOnly.title).tag(CapabilityFilter.speakOnly)
                     }
                     .pickerStyle(.segmented)
+                    .controlSize(.small)
                     .labelsHidden()
-                    .frame(width: 240)
+                    .fixedSize()
+                    .layoutPriority(1)
                 }
                 .padding(12)
 

@@ -177,7 +177,9 @@ struct SetupView: View {
                     stepsCard
                     tryItCard
                 }
-                .padding(24)
+                .padding(.horizontal, 28)
+                .padding(.top, 40)
+                .padding(.bottom, 24)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .animation(.easeInOut(duration: 0.25), value: model.isCoreSetupComplete)
             }
@@ -264,7 +266,10 @@ struct SetupView: View {
                      isActive: automaticStep == 1, isExpanded: isExpanded(1),
                      onToggle: { toggleStep(1) }) {
             VStack(alignment: .leading, spacing: 8) {
-                BreadcrumbBar(items: ["System Settings", "Keyboard", "Input Sources", "+", "English", appName])
+                BreadcrumbBar(items: ["System Settings", "Keyboard", "Input Sources", "+", "Search “\(appName)”"])
+                Text("Listed under English — scroll to K or type “\(appName)” in Search.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 HStack(spacing: 10) {
                     Button("Open Keyboard Settings") { SetupModel.openSettings("com.apple.Keyboard-Settings.extension") }
                         .buttonStyle(.borderedProminent)
@@ -573,8 +578,7 @@ final class SetupWindowController: NSObject, NSWindowDelegate {
             w.isReleasedWhenClosed = false
             w.tabbingMode = .disallowed
             w.contentMinSize = NSSize(width: 700, height: 500)
-            w.contentMaxSize = NSSize(width: 920, height: 720)
-            w.setContentSize(NSSize(width: 760, height: 560))
+            w.setContentSize(NSSize(width: 780, height: 580))
             w.delegate = self
             w.center()
             window = w

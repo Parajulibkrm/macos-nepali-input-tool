@@ -6,6 +6,10 @@ import Carbon.HIToolbox
 /// those starts must stay invisible.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Ensure macOS registers the input source immediately (no logout required after install).
+        if Bundle.main.bundlePath.contains("/Input Methods/") {
+            TISRegisterInputSource(Bundle.main.bundleURL as CFURL)
+        }
         // Accessory apps get no default menu, so install a minimal standard one.
         // Installed before the stealth guard below: invisible on background
         // launches, but ⌘W / text-editing shortcuts / ⌘, work once shown.
