@@ -27,6 +27,16 @@ final class DictationController: NSObject, NSMenuDelegate {
         set { defaults.set(newValue, forKey: "dictationLanguage") }
     }
 
+    /// Short HUD badge code: "ne-NP" → "NE", "en-US" → "EN", "hi-IN" → "HI".
+    var langShortCode: String {
+        switch lang {
+        case "en-US": return "EN"
+        case "hi-IN": return "HI"
+        case "ne-NP": return "NE"
+        default: return String(lang.prefix(2)).uppercased()
+        }
+    }
+
     var mode: Mode {
         get { Mode(rawValue: defaults.string(forKey: "dictationMode") ?? "") ?? .atOnce }
         set { defaults.set(newValue.rawValue, forKey: "dictationMode") }
@@ -45,6 +55,11 @@ final class DictationController: NSObject, NSMenuDelegate {
     var showsMenuBarIcon: Bool {
         get { defaults.object(forKey: "showMenuBarIcon") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "showMenuBarIcon"); refreshStatusItem() }
+    }
+
+    var playsSoundEffects: Bool {
+        get { defaults.object(forKey: "playsSoundEffects") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "playsSoundEffects") }
     }
 
     func start() {
@@ -117,8 +132,8 @@ final class DictationController: NSObject, NSMenuDelegate {
         transcriber = live
         pressedAt = Date()
         state = .listening
-        overlay.show(.listening)
-        NSSound(named: "Tink")?.play()
+        overlay.show(.listening, langCode: langShortCode, toggles: togglesHotkey)
+        if playsSoundEffects { NSSound(named: "Tink")?.play() }
     }
 
     private func finish() {
@@ -135,7 +150,7 @@ final class DictationController: NSObject, NSMenuDelegate {
         }
 
         state = .working
-        overlay.show(.working)
+        overlay.show(.working, langCode: langShortCode, toggles: togglesHotkey)
         let lang = self.lang
         Task {
             do {
@@ -185,8 +200,9 @@ final class DictationController: NSObject, NSMenuDelegate {
     }
 
     private func fail(_ message: String) {
-        NSSound(named: "Basso")?.play()
+        if playsSoundEffects { NSSound(named: "Basso")?.play() }
         setStatus(message)
+        overlay.showError(message)
     }
 
     var statusText: String { status }
@@ -214,11 +230,13 @@ final class DictationController: NSObject, NSMenuDelegate {
     private func refreshIcon() {
         guard let button = statusItem?.button else { return }
         let (symbol, tint): (String, NSColor?) = switch state {
-        case .idle: ("mic", nil)
+        case .idle: ("waveform", nil)
         case .listening: ("mic.fill", .systemRed)
         case .working: ("ellipsis.circle", nil)
         }
-        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Dictation")
+        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Dictation")
+        image?.isTemplate = (tint == nil)
+        button.image = image
         button.contentTintColor = tint
     }
 
@@ -230,20 +248,35 @@ final class DictationController: NSObject, NSMenuDelegate {
     /// Input-method menus send actions to the input controller, which forwards to `menuAction`.
     func populate(_ menu: NSMenu, target: AnyObject?, action: Selector) {
         menu.removeAllItems()
-        func item(_ title: String, _ tag: String, on: Bool = false) -> NSMenuItem {
-            let i = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        func item(_ title: String, _ tag: String, on: Bool = false, symbol: String? = nil, keyEquivalent: String = "") -> NSMenuItem {
+            let i = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
             i.target = target
             i.representedObject = tag
             i.state = on ? .on : .off
+            if !keyEquivalent.isEmpty { i.keyEquivalentModifierMask = [.command] }
+            if let symbol {
+                i.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+                    .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 14, weight: .regular))
+            }
             return i
         }
+        func sectionHeader(_ title: String) -> NSMenuItem {
+            if #available(macOS 14.0, *) {
+                return NSMenuItem.sectionHeader(title: title)
+            }
+            let header = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            header.isEnabled = false
+            return header
+        }
 
-        let header = NSMenuItem(title: "Dictation: \(status)", action: nil, keyEquivalent: "")
+        let header = NSMenuItem(title: status, action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
         if !AXIsProcessTrusted() {
-            menu.addItem(item("Enable Dictation in All Keyboards…", "accessibility"))
+            menu.addItem(item("Enable Dictation in All Keyboards…", "accessibility", symbol: "hand.raised"))
         }
+
+        menu.addItem(sectionHeader("Dictation"))
 
         let langMenu = NSMenu()
         for (code, name) in Self.languages { langMenu.addItem(item(name, "lang:\(code)", on: code == lang)) }
@@ -266,12 +299,13 @@ final class DictationController: NSObject, NSMenuDelegate {
         modeItem.submenu = modeMenu
         menu.addItem(modeItem)
 
-        menu.addItem(.separator())
+        menu.addItem(sectionHeader("General"))
+        menu.addItem(item("Play Sound Effects", "sounds", on: playsSoundEffects, symbol: "speaker.wave.2"))
         menu.addItem(item("Show Icon in Menu Bar", "menubar", on: showsMenuBarIcon))
         menu.addItem(item("Start at Login", "login", on: startsAtLogin))
         menu.addItem(.separator())
-        menu.addItem(item("Settings…", "settings"))
-        menu.addItem(item("Setup Guide…", "setup"))
+        menu.addItem(item("Settings…", "settings", symbol: "gearshape", keyEquivalent: ","))
+        menu.addItem(item("Setup Guide…", "setup", symbol: "checklist"))
     }
 
     var startsAtLogin: Bool { SMAppService.mainApp.status == .enabled }
@@ -294,6 +328,8 @@ final class DictationController: NSObject, NSMenuDelegate {
             togglesHotkey = tag == "behavior:toggle"
         } else if tag.hasPrefix("mode:"), let m = Mode(rawValue: String(tag.dropFirst(5))) {
             mode = m
+        } else if tag == "sounds" {
+            playsSoundEffects.toggle()
         } else if tag == "menubar" {
             showsMenuBarIcon.toggle()
         } else if tag == "login" {

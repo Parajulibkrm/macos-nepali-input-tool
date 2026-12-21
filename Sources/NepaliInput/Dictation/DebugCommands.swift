@@ -54,33 +54,93 @@ func runDebugCommandIfRequested() throws {
         exit(0)
     }
 
-    // Debug mode: `NepaliInput --render-overlay <out.png> [text]` renders the overlay card to an image.
+    // Debug mode: `NepaliInput --render-overlay <out.png> [text|--working|--error <msg>]`
+    // renders the overlay HUD to an image: listening (compact, or with streaming text),
+    // the transcribing spinner, or the error toast.
     if args.count >= 3, args[1] == "--render-overlay" {
         let model = Overlay.Model()
-        model.text = args.count >= 4 ? args[3] : ""
-        model.levels = model.levels.indices.map { i in max(0, sin(Double(i) / 3) * 0.8) * (i > 24 ? 1 : 0.15) }
-        if let tiff = MainActor.assumeIsolated({ Overlay.snapshot(model) })?.tiffRepresentation,
+        model.isVisible = true
+        model.togglesHotkey = true
+        // Realistic multi-syllable speech envelope for the snapshot: distinct
+        // bursts of varying height/width with quiet pauses between them, like
+        // live voice levels (the HUD shows the most recent 22).
+        let syllables: [(center: Double, height: Double, width: Double)] = [
+            (7, 0.35, 1.6), (12, 0.65, 2.0), (17, 0.45, 1.5),
+            (22, 0.85, 2.1), (27, 0.55, 1.4), (31, 0.95, 1.9), (35, 0.5, 1.5),
+        ]
+        model.levels = model.levels.indices.map { i in
+            let x = Double(i)
+            let burst = syllables.reduce(0.0) { total, syllable in
+                let d = (x - syllable.center) / syllable.width
+                return total + syllable.height * exp(-d * d)
+            }
+            let breath = 0.03 + 0.02 * (0.5 + 0.5 * sin(x * 1.3))
+            return CGFloat(min(0.95, max(0.03, burst + breath)))
+        }
+        if args.count >= 4 {
+            switch args[3] {
+            case "--working":
+                model.phase = .working
+            case "--error":
+                model.phase = .error(args.count >= 5 ? args[4] : "Didn't catch that")
+            case "--listening":
+                break
+            default:
+                model.text = args[3]
+            }
+        }
+        let tiff = MainActor.assumeIsolated { Overlay.snapshot(model)?.tiffRepresentation }
+        if let tiff,
            let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
             try png.write(to: URL(fileURLWithPath: args[2]))
         }
         exit(0)
     }
 
-    // Debug mode: `NepaliInput --render-setup <out.png>` renders the setup guide to an image.
+    // Debug mode: `NepaliInput --render-setup <out.png> [--dark]` renders the full window
+    // on the setup tab to an 800 x 620 image.
     if args.count >= 3, args[1] == "--render-setup" {
-        MainActor.assumeIsolated {
-            _ = NSApplication.shared
-            let model = SetupModel()
-            model.refresh()
-            let view = SetupView(model: model, appName: "Nepali Input", onDone: {})
-            let host = NSHostingView(rootView: view)
-            host.frame = NSRect(origin: .zero, size: host.fittingSize)
-            host.layoutSubtreeIfNeeded()
-            if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
-                host.cacheDisplay(in: host.bounds, to: rep)
-                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: args[2]))
-            }
-        }
+        let dark = args.contains("--dark")
+        MainActor.assumeIsolated { renderMainView(tab: .setup, path: args[2], dark: dark) }
         exit(0)
+    }
+
+    // Debug mode: `NepaliInput --render-settings <out.png> [dictation|typing|general|setup] [--dark]`
+    // renders the full window on any settings tab to a high-DPI 800 x 620 PNG.
+    if args.count >= 3, args[1] == "--render-settings" {
+        let dark = args.contains("--dark")
+        let tabArg = args.dropFirst(3).first(where: { !$0.hasPrefix("--") }) ?? ""
+        let tab: SettingsTab = switch tabArg {
+        case "typing": .typing
+        case "general": .general
+        case "setup": .setup
+        default: .dictation
+        }
+        MainActor.assumeIsolated { renderMainView(tab: tab, path: args[2], dark: dark) }
+        exit(0)
+    }
+}
+
+/// Renders `MainView` on `tab` at 800 x 620 points to a 2x (1600 x 1240) PNG.
+@MainActor private func renderMainView(tab: SettingsTab, path: String, dark: Bool = false) {
+    _ = NSApplication.shared
+    let setup = SetupModel()
+    setup.refresh()
+    setup.tab = tab
+    let mainView = MainView(setup: setup, settings: SettingsModel(), appName: "Nepali Input", onDone: {})
+    let view = mainView.frame(width: 800, height: 620)
+    let host = NSHostingView(rootView: view)
+    host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    host.frame = NSRect(x: 0, y: 0, width: 800, height: 620)
+    host.layoutSubtreeIfNeeded()
+    if let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1600, pixelsHigh: 1240,
+                                  bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                  colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) {
+        rep.size = NSSize(width: 800, height: 620)
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+    } else if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
 }

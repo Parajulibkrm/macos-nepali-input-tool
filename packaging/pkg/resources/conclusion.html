@@ -1,15 +1,87 @@
 <!DOCTYPE html>
 <html>
-<body style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; padding: 8px;">
+<head>
+<meta charset="utf-8">
+<style>
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #1d1d1f;
+    margin: 0;
+    padding: 20px 4px 4px;
+    -webkit-font-smoothing: antialiased;
+  }
+  h2 {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    margin: 0 0 12px;
+  }
+  p { margin: 0 0 10px; }
+  strong { font-weight: 600; }
+  ol.steps {
+    list-style: none;
+    counter-reset: step;
+    margin: 0 0 14px;
+    padding: 0;
+  }
+  ol.steps li {
+    counter-increment: step;
+    position: relative;
+    padding-left: 38px;
+    margin: 0 0 10px;
+    min-height: 24px;
+  }
+  ol.steps li:last-child { margin-bottom: 0; }
+  ol.steps li::before {
+    content: counter(step);
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #0071e3;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 24px;
+    text-align: center;
+  }
+  .note {
+    background: rgba(255, 255, 255, 0.72);
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 12px;
+    padding: 12px 16px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+    color: #3a3a3c;
+  }
+  .note p { margin: 0; }
+  @media (prefers-color-scheme: dark) {
+    body { color: #f5f5f7; }
+    ol.steps li::before { background: #0a84ff; }
+    .note {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.12);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+      color: #d6d6da;
+    }
+  }
+</style>
+</head>
+<body>
   <h2>Installation complete</h2>
   <p>To start using __APP_NAME__:</p>
-  <ol>
+  <ol class="steps">
     <li>Open <strong>System Settings → Keyboard → Input Sources</strong></li>
     <li>Click the <strong>+</strong> button</li>
     <li>Choose <strong>Nepali → __APP_NAME__</strong> and click <strong>Add</strong></li>
     <li>Pick it from the input source menu in the menu bar</li>
     <li>For dictation, allow the microphone when asked, then hold <strong>Right Option</strong> and speak</li>
   </ol>
-  <p>If the input method does not appear in the list, log out and log back in.</p>
+  <div class="note">
+    <p>If the input method does not appear in the list, log out and log back in.</p>
+  </div>
 </body>
 </html>

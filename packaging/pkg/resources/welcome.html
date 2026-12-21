@@ -1,8 +1,62 @@
 <!DOCTYPE html>
 <html>
-<body style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; padding: 8px;">
+<head>
+<meta charset="utf-8">
+<style>
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #1d1d1f;
+    margin: 0;
+    padding: 20px 4px 4px;
+    -webkit-font-smoothing: antialiased;
+  }
+  h2 {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    margin: 0 0 10px;
+  }
+  p { margin: 0 0 10px; }
+  p:last-child { margin-bottom: 0; }
+  .card {
+    background: rgba(255, 255, 255, 0.72);
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 12px;
+    padding: 16px 18px;
+    margin-top: 14px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  }
+  .card p { color: #3a3a3c; }
+  .muted { color: #6e6e73; }
+  strong { font-weight: 600; }
+  code {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 12px;
+    background: rgba(0, 0, 0, 0.06);
+    border-radius: 5px;
+    padding: 1px 5px;
+  }
+  @media (prefers-color-scheme: dark) {
+    body { color: #f5f5f7; }
+    .card {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.12);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    }
+    .card p { color: #d6d6da; }
+    .muted { color: #a1a1a6; }
+    code { background: rgba(255, 255, 255, 0.12); }
+  }
+</style>
+</head>
+<body>
   <h2>__APP_NAME__ for macOS</h2>
   <p>A keyboard for Nepali: type romanized words and pick Devanagari suggestions, or hold <strong>Right Option</strong> and speak to dictate.</p>
-  <p>This installer places <code>__APP_NAME__.app</code> into <code>/Library/Input&nbsp;Methods/</code>. You will be asked for your administrator password.</p>
+  <div class="card">
+    <p>This installer places <code>__APP_NAME__.app</code> into <code>/Library/Input&nbsp;Methods/</code>.</p>
+    <p class="muted">You will be asked for your administrator password.</p>
+  </div>
 </body>
 </html>
