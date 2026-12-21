@@ -319,8 +319,10 @@ private struct PillView: View {
 
     private var langBadge: some View {
         Text(model.langCode.uppercased())
-            .font(.system(size: 10, weight: .semibold))
+            .font(.system(size: 10, weight: .bold, design: .monospaced))
             .tracking(0.5)
+            .lineLimit(1)
+            .fixedSize()
             .foregroundColor(.white.opacity(0.88))
             .padding(.horizontal, 6)
             .padding(.vertical, 3)

@@ -2,7 +2,7 @@ import AppKit
 
 // Tiny stand-in that lives in /Applications so the input method can be found with Spotlight.
 // It starts the real app (an input method, which has no Dock icon) and asks it to open its window.
-let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Nepali Input"
+let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Kalam"
 let candidates = ["/Library/Input Methods", NSHomeDirectory() + "/Library/Input Methods"]
 guard let path = candidates.map({ "\($0)/\(name).app" }).first(where: { FileManager.default.fileExists(atPath: $0) }) else {
     let alert = NSAlert()

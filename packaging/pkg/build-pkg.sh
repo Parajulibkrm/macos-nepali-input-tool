@@ -43,6 +43,7 @@ SCRIPTS="$WORK/scripts"
 mkdir -p "$SCRIPTS"
 sed -e "s|__APP_NAME__|$APP_NAME|g" -e "s|__EXECUTABLE__|$EXECUTABLE|g" -e "s|__LEGACY_APP__|$LEGACY_APP|g" \
     -e "s|__LEGACY_EXECUTABLE__|$LEGACY_EXECUTABLE|g" -e "s|__LEGACY_PKG_ID__|$LEGACY_PKG_ID|g" \
+    -e "s|__PREV_APP__|$PREV_APP|g" -e "s|__PREV_EXECUTABLE__|$PREV_EXECUTABLE|g" -e "s|__PREV_PKG_ID__|$PREV_PKG_ID|g" \
     "$SCRIPT_DIR/scripts/postinstall" > "$SCRIPTS/postinstall"
 chmod +x "$SCRIPTS/postinstall"
 

@@ -10,6 +10,7 @@ class InputController: IMKInputController {
     private static var sharedCandidates: IMKCandidates?
     private let candidates: IMKCandidates
     private var isActive: Bool = false
+    private var languageChangeObserver: NSObjectProtocol?
 
     override init!(server: IMKServer, delegate: Any, client inputClient: Any) {
         NSLog("\(#function)(\(inputClient))")
@@ -42,6 +43,13 @@ class InputController: IMKInputController {
         isActive = true
         Self.active = self
         client.overrideKeyboard(withKeyboardNamed: "com.apple.keylayout.US")
+
+        if languageChangeObserver == nil {
+            languageChangeObserver = NotificationCenter.default.addObserver(
+                forName: .kalamLanguageChanged, object: nil, queue: .main) { [weak self] _ in
+                self?.handleLanguageChanged()
+            }
+        }
     }
 
     override func deactivateServer(_ sender: Any) {
@@ -53,9 +61,33 @@ class InputController: IMKInputController {
 
         isActive = false
         if Self.active === self { Self.active = nil }
+        if let languageChangeObserver {
+            NotificationCenter.default.removeObserver(languageChangeObserver)
+            self.languageChangeObserver = nil
+        }
         InputContext.shared.clean()
         if !UISettings.SystemUI {
             CandidatesWindow.shared.hide()
+        }
+    }
+
+    deinit {
+        if let languageChangeObserver {
+            NotificationCenter.default.removeObserver(languageChangeObserver)
+        }
+    }
+
+    /// The typing language changed while composing: candidates in flight belong to the old
+    /// language, so clear the composition and hide the panels rather than mixing scripts.
+    private func handleLanguageChanged() {
+        guard isActive else { return }
+        let range = NSMakeRange(NSNotFound, NSNotFound)
+        client().setMarkedText("", selectionRange: range, replacementRange: range)
+        InputContext.shared.clean()
+        self.candidates.update()
+        self.candidates.hide()
+        if !UISettings.SystemUI {
+            CandidatesWindow.shared.update(sender: client())
         }
     }
 
@@ -276,10 +308,17 @@ class InputController: IMKInputController {
                 }
             }
 
-            // Handle Purnabiram (|)
+            // Handle Purnabiram (|) only in scripts that use the danda; elsewhere `/`
+            // is ordinary punctuation, so commit any pending composition and let it through.
             else if key == "/" {
-                client().insertText("।", replacementRange: NSMakeRange(NSNotFound, NSNotFound))
-                return true
+                if LanguagePreferences.shared.typingLanguage.usesDanda {
+                    client().insertText("।", replacementRange: NSMakeRange(NSNotFound, NSNotFound))
+                    return true
+                }
+                if !InputContext.shared.composeString.isEmpty {
+                    commitComposedString(client: sender)
+                }
+                return false
             }
 
             // Handle Devanagari numbers (०-९)

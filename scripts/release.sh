@@ -17,7 +17,7 @@ APP="$(scripts/make-bundle.sh dist/bundle --universal | tail -1)"
 LAUNCHER="dist/bundle/launcher/$APP_NAME.app"
 
 if [ -n "$APP_IDENTITY" ]; then
-  codesign --force --timestamp --options runtime --entitlements Resources/NepaliInput.entitlements --sign "$APP_IDENTITY" "$APP"
+  codesign --force --timestamp --options runtime --entitlements Resources/Kalam.entitlements --sign "$APP_IDENTITY" "$APP"
   codesign --force --timestamp --options runtime --sign "$APP_IDENTITY" "$LAUNCHER"
   codesign --verify --strict --verbose=2 "$APP"
   codesign --verify --strict --verbose=2 "$LAUNCHER"

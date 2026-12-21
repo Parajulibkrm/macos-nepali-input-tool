@@ -7,7 +7,6 @@ import ServiceManagement
 /// otherwise it's pasted (which, like the global hotkey, needs Accessibility).
 final class DictationController: NSObject, NSMenuDelegate {
     static let shared = DictationController()
-    static let languages = [("ne-NP", "Nepali"), ("en-US", "English (US)"), ("hi-IN", "Hindi")]
 
     private enum State { case idle, listening, working }
 
@@ -22,20 +21,19 @@ final class DictationController: NSObject, NSMenuDelegate {
 
     private let defaults = UserDefaults.standard
 
+    /// Speech code for dictation ("ne-NP", "en-US", …), kept for existing callers
+    /// (settings bindings, transcribers); the source of truth is `LanguagePreferences`.
     var lang: String {
-        get { defaults.string(forKey: "dictationLanguage") ?? "ne-NP" }
-        set { defaults.set(newValue, forKey: "dictationLanguage") }
-    }
-
-    /// Short HUD badge code: "ne-NP" → "NE", "en-US" → "EN", "hi-IN" → "HI".
-    var langShortCode: String {
-        switch lang {
-        case "en-US": return "EN"
-        case "hi-IN": return "HI"
-        case "ne-NP": return "NE"
-        default: return String(lang.prefix(2)).uppercased()
+        get { LanguagePreferences.shared.dictationLanguage.speechCode }
+        set {
+            if let language = LanguageCatalog.language(for: newValue) ?? LanguageCatalog.speechLanguage(for: newValue) {
+                LanguagePreferences.shared.selectDictationLanguage(language)
+            }
         }
     }
+
+    /// Short HUD badge code for the active dictation language ("NE", "EN", "JA", "YUE", …).
+    var langShortCode: String { LanguagePreferences.shared.dictationLanguage.shortCode }
 
     var mode: Mode {
         get { Mode(rawValue: defaults.string(forKey: "dictationMode") ?? "") ?? .atOnce }
@@ -116,7 +114,7 @@ final class DictationController: NSObject, NSMenuDelegate {
         }
 
         let rec = Recorder()
-        let live = mode.makeTranscriber(lang: lang)
+        let live = mode.makeTranscriber(lang: LanguagePreferences.shared.dictationLanguage.speechCode)
         live.onText = { [weak self] in self?.overlay.text($0) }
         rec.onLevel = { [weak self] in self?.overlay.level($0) }
         rec.onSamples = { live.append($0) }
@@ -151,13 +149,13 @@ final class DictationController: NSObject, NSMenuDelegate {
 
         state = .working
         overlay.show(.working, langCode: langShortCode, toggles: togglesHotkey)
-        let lang = self.lang
+        let speechCode = LanguagePreferences.shared.dictationLanguage.speechCode
         Task {
             do {
                 let streamed = try await live.finish()
                 // Streaming can come back empty when Google drops the utterance; retry once in one go.
                 let text = streamed.isEmpty && live is StreamingSpeech
-                    ? try await GoogleSpeech.transcribe(samples, lang: lang)
+                    ? try await GoogleSpeech.transcribe(samples, lang: speechCode)
                     : streamed
                 await MainActor.run {
                     self.overlay.hide()
@@ -268,41 +266,97 @@ final class DictationController: NSObject, NSMenuDelegate {
             header.isEnabled = false
             return header
         }
+        func submenuItem(_ title: String, symbol: String, submenu: NSMenu) -> NSMenuItem {
+            let i = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            i.submenu = submenu
+            i.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+                .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 14, weight: .regular))
+            return i
+        }
+        func languageItem(_ language: Language, tag: String, on: Bool, speakOnlySuffix: Bool = false) -> NSMenuItem {
+            var title = language.displayLabel
+            if speakOnlySuffix && !language.supportsTyping { title += " (Speak only)" }
+            return item(title, tag, on: on)
+        }
+
+        let preferences = LanguagePreferences.shared
 
         let header = NSMenuItem(title: status, action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
+
+        let languageSummary = preferences.syncLanguages
+            ? "Typing & Dictation: \(preferences.dictationLanguage.name)"
+            : "Typing: \(preferences.typingLanguage.name) · Speech: \(preferences.dictationLanguage.name)"
+        let languageHeader = NSMenuItem(title: languageSummary, action: nil, keyEquivalent: "")
+        languageHeader.isEnabled = false
+        menu.addItem(languageHeader)
+
         if !AXIsProcessTrusted() {
             menu.addItem(item("Enable Dictation in All Keyboards…", "accessibility", symbol: "hand.raised"))
         }
 
-        menu.addItem(sectionHeader("Dictation"))
+        // Quick language switcher: pinned favorites one click away, everything else in All Languages….
+        if preferences.syncLanguages {
+            menu.addItem(sectionHeader("Language"))
 
-        let langMenu = NSMenu()
-        for (code, name) in Self.languages { langMenu.addItem(item(name, "lang:\(code)", on: code == lang)) }
-        let langItem = NSMenuItem(title: "Dictation Language", action: nil, keyEquivalent: "")
-        langItem.submenu = langMenu
-        menu.addItem(langItem)
+            var quickLanguages = preferences.favorites
+            if quickLanguages.isEmpty {
+                quickLanguages = [preferences.dictationLanguage]
+            } else if !quickLanguages.contains(where: { $0.id == preferences.dictationLanguage.id }) {
+                quickLanguages.append(preferences.dictationLanguage)
+            }
+            for language in quickLanguages {
+                menu.addItem(languageItem(language, tag: "quicklang:\(language.id)", on: language.id == preferences.dictationLanguage.id, speakOnlySuffix: true))
+            }
+            menu.addItem(item("All Languages…", "languages", symbol: "globe"))
+        } else {
+            menu.addItem(sectionHeader("Languages"))
+
+            let typingMenu = NSMenu()
+            let typingFavorites = preferences.favorites.filter { $0.supportsTyping }
+            for language in typingFavorites {
+                typingMenu.addItem(languageItem(language, tag: "typelang:\(language.id)", on: language.id == preferences.typingLanguage.id))
+            }
+            if !typingFavorites.isEmpty { typingMenu.addItem(.separator()) }
+            let pinnedTypingIDs = Set(typingFavorites.map(\.id))
+            for language in LanguageCatalog.typingLanguages where !pinnedTypingIDs.contains(language.id) {
+                typingMenu.addItem(languageItem(language, tag: "typelang:\(language.id)", on: language.id == preferences.typingLanguage.id))
+            }
+            typingMenu.addItem(.separator())
+            typingMenu.addItem(item("All Languages…", "languages", symbol: "globe"))
+            menu.addItem(submenuItem("Typing Language", symbol: "keyboard", submenu: typingMenu))
+
+            let dictationMenu = NSMenu()
+            var dictationFavorites = preferences.favorites
+            if !dictationFavorites.contains(where: { $0.id == preferences.dictationLanguage.id }) {
+                dictationFavorites.append(preferences.dictationLanguage)
+            }
+            for language in dictationFavorites {
+                dictationMenu.addItem(languageItem(language, tag: "dictlang:\(language.id)", on: language.id == preferences.dictationLanguage.id))
+            }
+            dictationMenu.addItem(.separator())
+            dictationMenu.addItem(item("All Languages…", "languages", symbol: "globe"))
+            menu.addItem(submenuItem("Dictation Language", symbol: "waveform", submenu: dictationMenu))
+        }
+
+        menu.addItem(sectionHeader("Dictation"))
 
         let keyMenu = NSMenu()
         keyMenu.addItem(item("Key: \(hotkeyKey.title) — Change…", "settings"))
         keyMenu.addItem(.separator())
         keyMenu.addItem(item("Hold to Talk", "behavior:hold", on: !togglesHotkey))
         keyMenu.addItem(item("Press to Start / Stop", "behavior:toggle", on: togglesHotkey))
-        let keyItem = NSMenuItem(title: "Dictation Key", action: nil, keyEquivalent: "")
-        keyItem.submenu = keyMenu
-        menu.addItem(keyItem)
+        menu.addItem(submenuItem("Dictation Key", symbol: "command", submenu: keyMenu))
 
         let modeMenu = NSMenu()
         for m in Mode.allCases { modeMenu.addItem(item(m.title, "mode:\(m.rawValue)", on: m == mode)) }
-        let modeItem = NSMenuItem(title: "Dictation Mode", action: nil, keyEquivalent: "")
-        modeItem.submenu = modeMenu
-        menu.addItem(modeItem)
+        menu.addItem(submenuItem("Dictation Mode", symbol: "slider.horizontal.3", submenu: modeMenu))
 
         menu.addItem(sectionHeader("General"))
         menu.addItem(item("Play Sound Effects", "sounds", on: playsSoundEffects, symbol: "speaker.wave.2"))
-        menu.addItem(item("Show Icon in Menu Bar", "menubar", on: showsMenuBarIcon))
-        menu.addItem(item("Start at Login", "login", on: startsAtLogin))
+        menu.addItem(item("Show Icon in Menu Bar", "menubar", on: showsMenuBarIcon, symbol: "menubar.rectangle"))
+        menu.addItem(item("Start at Login", "login", on: startsAtLogin, symbol: "sunrise.fill"))
         menu.addItem(.separator())
         menu.addItem(item("Settings…", "settings", symbol: "gearshape", keyEquivalent: ","))
         menu.addItem(item("Setup Guide…", "setup", symbol: "checklist"))
@@ -320,9 +374,21 @@ final class DictationController: NSObject, NSMenuDelegate {
         }
     }
 
+    /// Resolves a menu tag's language id (or speech code) to a catalog language.
+    private func language(forMenuTagValue value: Substring) -> Language? {
+        let id = String(value)
+        return LanguageCatalog.language(for: id) ?? LanguageCatalog.speechLanguage(for: id)
+    }
+
     @objc func menuAction(_ sender: NSMenuItem) {
         let tag = sender.representedObject as? String ?? ""
-        if tag.hasPrefix("lang:") {
+        if tag.hasPrefix("quicklang:"), let language = language(forMenuTagValue: tag.dropFirst("quicklang:".count)) {
+            LanguagePreferences.shared.selectLanguage(language)
+        } else if tag.hasPrefix("typelang:"), let language = language(forMenuTagValue: tag.dropFirst("typelang:".count)) {
+            LanguagePreferences.shared.selectTypingLanguage(language)
+        } else if tag.hasPrefix("dictlang:"), let language = language(forMenuTagValue: tag.dropFirst("dictlang:".count)) {
+            LanguagePreferences.shared.selectDictationLanguage(language)
+        } else if tag.hasPrefix("lang:") {
             lang = String(tag.dropFirst(5))
         } else if tag.hasPrefix("behavior:") {
             togglesHotkey = tag == "behavior:toggle"
@@ -337,6 +403,7 @@ final class DictationController: NSObject, NSMenuDelegate {
         }
         NotificationCenter.default.post(name: .dictationSettingsChanged, object: nil)
         switch tag {
+        case "languages": SetupWindowController.shared.show(.languages)
         case "settings": SetupWindowController.shared.show(.settings)
         case "setup": SetupWindowController.shared.show(.setup)
         case "accessibility":

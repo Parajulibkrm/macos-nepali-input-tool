@@ -1,14 +1,9 @@
 import Foundation
 
-enum InputTool: String {
-    case Nepali = "transliteration_en_ne"
-}
-
 class CloudInputEngine {
 
     static let shared = CloudInputEngine()
 
-    let _inputTool = InputTool.Nepali
     let _candidateNum = 11
 
     /// Always calls `complete`, with no candidates when the request or the reply is bad.
@@ -16,10 +11,14 @@ class CloudInputEngine {
         _ text: String,
         complete: @escaping (_ candidates: [String], _ matchedLength: [Int]?) -> Void
     ) {
+        // `itc=` selects the transliteration language and is read on every request.
+        // Its response format is identical to the old `ime=` one:
+        // ["SUCCESS", [[input, [candidates], [], {"matched_length": [...]}]]]
+        let toolCode = LanguagePreferences.shared.typingLanguage.inputToolCode ?? "ne-t-i0-und"
         var components = URLComponents(string: "https://inputtools.google.com/request")!
         components.queryItems = [
             URLQueryItem(name: "text", value: text),
-            URLQueryItem(name: "ime", value: _inputTool.rawValue),
+            URLQueryItem(name: "itc", value: toolCode),
             URLQueryItem(name: "num", value: String(_candidateNum)),
             URLQueryItem(name: "cp", value: "0"),
             URLQueryItem(name: "cs", value: "1"),

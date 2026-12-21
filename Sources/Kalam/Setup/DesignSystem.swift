@@ -2,21 +2,30 @@ import AppKit
 import SwiftUI
 
 /// Shared spacing and geometry tokens for the settings chrome.
+/// Sized to match macOS System Settings: 10pt continuous card corners,
+/// compact rows, and 22pt icon badges.
 enum AppMetrics {
-    static let cardCornerRadius: CGFloat = 12
+    static let cardCornerRadius: CGFloat = 10
     static let badgeCornerRadius: CGFloat = 6
-    static let rowHorizontalPadding: CGFloat = 14
-    static let rowVerticalPadding: CGFloat = 11
-    static let rowIconSpacing: CGFloat = 12
-    static let iconBadgeSize: CGFloat = 24
-    static let sectionSpacing: CGFloat = 8
+    static let rowHorizontalPadding: CGFloat = 12
+    static let rowVerticalPadding: CGFloat = 9
+    static let rowIconSpacing: CGFloat = 10
+    static let iconBadgeSize: CGFloat = 22
+    static let sectionSpacing: CGFloat = 6
     static let hairlineWidth: CGFloat = 0.5
 }
 
 extension Color {
-    /// Elevated card surface that adapts to Light/Dark appearance.
-    static var appCardBackground: Color { Color(nsColor: .controlBackgroundColor) }
-    static var appHairline: Color { Color.primary.opacity(0.08) }
+    /// Card surface: `controlBackgroundColor` in Light, a subtle elevated
+    /// white wash in Dark — flat like System Settings groups, no shadow.
+    static var appCardBackground: Color {
+        Color(nsColor: NSColor(name: nil, dynamicProvider: { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? NSColor.white.withAlphaComponent(0.055)
+                : NSColor.controlBackgroundColor
+        }))
+    }
+    static var appHairline: Color { Color.primary.opacity(0.09) }
 }
 
 /// Vibrant backdrop view for sidebar / after-window materials.
@@ -50,7 +59,11 @@ struct VisualEffectView: NSViewRepresentable {
     }
 }
 
-/// Handcrafted squircle app tile: crimson-to-indigo Himalayan gradient, specular rim.
+/// Kalam app tile: the glossy blue-indigo `Aa + Mic` PNG when one can be found,
+/// otherwise a crisp matching SwiftUI fallback. Never the SwiftPM resource-bundle
+/// accessor — its generated code `fatalError`s when the `.bundle` sidecar isn't beside the
+/// executable (exactly the bundled-`.app` case), so probe the main bundle, the
+/// SwiftPM build-tree resource bundle, and the repo checkout instead.
 struct AppIconMark: View {
     let size: CGFloat
 
@@ -58,15 +71,45 @@ struct AppIconMark: View {
         self.size = size
     }
 
+    private static let appIconImage: NSImage? = {
+        if let image = Bundle.main.url(forResource: "AppIcon", withExtension: "png")
+            .flatMap(NSImage.init(contentsOf:)) {
+            return image
+        }
+        let buildBundle = URL(fileURLWithPath: CommandLine.arguments[0])
+            .deletingLastPathComponent()
+            .appendingPathComponent("Kalam_Kalam.bundle/AppIcon.png")
+        if let image = NSImage(contentsOf: buildBundle) { return image }
+        let repoCheckout = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            .appendingPathComponent("Resources/AppIcon.png")
+        return NSImage(contentsOf: repoCheckout)
+    }()
+
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
+        if let appIconImage = Self.appIconImage {
+            Image(nsImage: appIconImage)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous))
+                .shadow(color: Color.black.opacity(0.18), radius: size * 0.08, y: size * 0.04)
+                .shadow(color: Color.black.opacity(0.08), radius: size * 0.24, y: size * 0.10)
+        } else {
+            fallback
+        }
+    }
+
+    @ViewBuilder
+    private var fallback: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
         ZStack {
             shape.fill(
                 LinearGradient(
                     stops: [
-                        .init(color: Color(red: 0.90, green: 0.17, blue: 0.30), location: 0.0),
-                        .init(color: Color(red: 0.63, green: 0.16, blue: 0.40), location: 0.48),
-                        .init(color: Color(red: 0.16, green: 0.14, blue: 0.43), location: 1.0),
+                        .init(color: Color(red: 0.16, green: 0.42, blue: 0.96), location: 0.0),
+                        .init(color: Color(red: 0.24, green: 0.30, blue: 0.82), location: 0.52),
+                        .init(color: Color(red: 0.37, green: 0.22, blue: 0.68), location: 1.0),
                     ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
@@ -74,7 +117,7 @@ struct AppIconMark: View {
             )
             // Soft top-light sheen, clipped to the tile.
             Ellipse()
-                .fill(Color.white.opacity(0.20))
+                .fill(Color.white.opacity(0.22))
                 .frame(width: size * 1.25, height: size * 0.72)
                 .offset(y: -size * 0.42)
                 .blur(radius: size * 0.10)
@@ -86,11 +129,15 @@ struct AppIconMark: View {
                     endPoint: .bottom
                 )
             )
-            Text("ने")
-                .font(.system(size: size * 0.50, weight: .semibold))
-                .foregroundColor(.white)
-                .shadow(color: Color.black.opacity(0.28), radius: 2, y: 1)
-                .offset(y: size * 0.02)
+            HStack(alignment: .firstTextBaseline, spacing: size * 0.09) {
+                Text("Aa")
+                    .font(.system(size: size * 0.46, weight: .bold))
+                Image(systemName: "mic.fill")
+                    .font(.system(size: size * 0.30, weight: .semibold))
+            }
+            .foregroundColor(.white)
+            .shadow(color: Color.black.opacity(0.28), radius: 2, y: 1)
+            .offset(y: size * 0.02)
         }
         .frame(width: size, height: size)
         .clipShape(shape)
@@ -108,8 +155,8 @@ struct AppIconMark: View {
             shape.stroke(Color.white.opacity(0.14), lineWidth: 1)
                 .padding(1)
         )
-        .shadow(color: Color.black.opacity(0.28), radius: size * 0.12, y: size * 0.06)
-        .shadow(color: Color.black.opacity(0.12), radius: size * 0.32, y: size * 0.12)
+        .shadow(color: Color.black.opacity(0.18), radius: size * 0.08, y: size * 0.04)
+        .shadow(color: Color.black.opacity(0.08), radius: size * 0.24, y: size * 0.10)
     }
 }
 
@@ -118,8 +165,6 @@ struct SettingsSectionCard<Content: View>: View {
     let title: String?
     let footer: String?
     @ViewBuilder let content: Content
-
-    @Environment(\.colorScheme) private var colorScheme
 
     init(_ title: String? = nil, footer: String? = nil, @ViewBuilder content: () -> Content) {
         self.title = title
@@ -132,31 +177,17 @@ struct SettingsSectionCard<Content: View>: View {
         VStack(alignment: .leading, spacing: AppMetrics.sectionSpacing) {
             if let title {
                 Text(title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(.primary)
             }
+            // Flat System Settings group: hairline border only, no drop
+            // shadow. The inner frame guarantees full width even when the
+            // content (e.g. wrapping chips) would otherwise shrink-wrap.
             VStack(spacing: 0) { content }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .background(shape.fill(Color.appCardBackground))
                 .overlay(shape.stroke(Color.appHairline, lineWidth: AppMetrics.hairlineWidth))
-                .overlay(
-                    shape.stroke(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(colorScheme == .dark ? 0.08 : 0.55),
-                                Color.clear,
-                            ],
-                            startPoint: .top,
-                            endPoint: .center
-                        ),
-                        lineWidth: AppMetrics.hairlineWidth
-                    )
-                )
                 .clipShape(shape)
-                .shadow(
-                    color: Color.black.opacity(colorScheme == .dark ? 0.14 : 0.05),
-                    radius: colorScheme == .dark ? 6 : 9,
-                    y: 2
-                )
             if let footer {
                 Text(footer)
                     .font(.caption)
@@ -197,32 +228,35 @@ struct SettingsRow<Control: View>: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: AppMetrics.rowIconSpacing) {
+        // Genuinely compact when there is no subtitle (~38pt tall), like a
+        // real System Settings row; a touch more air when one is present.
+        let verticalPadding = subtitle == nil ? AppMetrics.rowVerticalPadding : AppMetrics.rowVerticalPadding + 1
+        return HStack(alignment: .center, spacing: AppMetrics.rowIconSpacing) {
             if let icon {
                 ZStack {
                     RoundedRectangle(cornerRadius: AppMetrics.badgeCornerRadius, style: .continuous)
                         .fill(
                             LinearGradient(
-                                colors: [iconColor, iconColor.opacity(0.78)],
+                                colors: [iconColor, iconColor.opacity(0.85)],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
                         )
                     Image(systemName: icon)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundColor(.white)
                 }
                 .frame(width: AppMetrics.iconBadgeSize, height: AppMetrics.iconBadgeSize)
                 .overlay(
                     RoundedRectangle(cornerRadius: AppMetrics.badgeCornerRadius, style: .continuous)
-                        .stroke(Color.white.opacity(0.22), lineWidth: 0.5)
+                        .stroke(Color.white.opacity(0.18), lineWidth: 0.5)
                 )
-                .shadow(color: iconColor.opacity(0.30), radius: 3, y: 1)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.body.weight(.medium))
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundColor(.primary)
+                    .lineLimit(1)
                 if let subtitle {
                     Text(subtitle)
                         .font(.caption)
@@ -230,11 +264,11 @@ struct SettingsRow<Control: View>: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Spacer(minLength: 12)
+            Spacer(minLength: 8)
             control
         }
         .padding(.horizontal, AppMetrics.rowHorizontalPadding)
-        .padding(.vertical, AppMetrics.rowVerticalPadding)
+        .padding(.vertical, verticalPadding)
         .overlay(alignment: .bottom) {
             if showDivider {
                 Rectangle()
@@ -277,9 +311,9 @@ struct KeycapView: View {
 
     private var metrics: Metrics {
         switch size {
-        case .compact: return Metrics(minWidth: 26, minHeight: 24, cornerRadius: 5, fontSize: 11, symbolSize: 10, depth: 2, horizontalPadding: 6)
-        case .regular: return Metrics(minWidth: 34, minHeight: 30, cornerRadius: 7, fontSize: 13, symbolSize: 12, depth: 3, horizontalPadding: 8)
-        case .large: return Metrics(minWidth: 44, minHeight: 38, cornerRadius: 9, fontSize: 15, symbolSize: 14, depth: 4, horizontalPadding: 11)
+        case .compact: return Metrics(minWidth: 24, minHeight: 22, cornerRadius: 5, fontSize: 11, symbolSize: 9, depth: 1.5, horizontalPadding: 6)
+        case .regular: return Metrics(minWidth: 32, minHeight: 28, cornerRadius: 6, fontSize: 12, symbolSize: 11, depth: 2, horizontalPadding: 7)
+        case .large: return Metrics(minWidth: 42, minHeight: 34, cornerRadius: 8, fontSize: 14, symbolSize: 13, depth: 2.5, horizontalPadding: 10)
         }
     }
 
@@ -291,15 +325,15 @@ struct KeycapView: View {
 
     private static let faceTop = adaptiveColor(
         light: NSColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1),
-        dark: NSColor(red: 0.37, green: 0.37, blue: 0.39, alpha: 1)
+        dark: NSColor(red: 0.34, green: 0.34, blue: 0.36, alpha: 1)
     )
     private static let faceBottom = adaptiveColor(
-        light: NSColor(red: 0.92, green: 0.92, blue: 0.95, alpha: 1),
-        dark: NSColor(red: 0.26, green: 0.26, blue: 0.28, alpha: 1)
+        light: NSColor(red: 0.94, green: 0.94, blue: 0.96, alpha: 1),
+        dark: NSColor(red: 0.24, green: 0.24, blue: 0.26, alpha: 1)
     )
     private static let depthColor = adaptiveColor(
-        light: NSColor(red: 0.72, green: 0.72, blue: 0.76, alpha: 1),
-        dark: NSColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1)
+        light: NSColor(red: 0.78, green: 0.78, blue: 0.81, alpha: 1),
+        dark: NSColor(red: 0.10, green: 0.10, blue: 0.11, alpha: 1)
     )
 
     var body: some View {
@@ -322,14 +356,14 @@ struct KeycapView: View {
                     // Subtle top specular highlight & bottom shade.
                     shape.fill(
                         LinearGradient(
-                            colors: [Color.white.opacity(0.35), Color.clear],
+                            colors: [Color.white.opacity(0.25), Color.clear],
                             startPoint: .top,
                             endPoint: .center
                         )
                     )
                     shape.fill(
                         LinearGradient(
-                            colors: [Color.clear, Color.black.opacity(0.08)],
+                            colors: [Color.clear, Color.black.opacity(0.06)],
                             startPoint: .center,
                             endPoint: .bottom
                         )
@@ -342,22 +376,22 @@ struct KeycapView: View {
             .overlay(
                 shape.stroke(
                     LinearGradient(
-                        colors: [Color.white.opacity(0.60), Color.black.opacity(0.18)],
+                        colors: [Color.white.opacity(0.50), Color.black.opacity(0.14)],
                         startPoint: .top,
                         endPoint: .bottom
                     ),
-                    lineWidth: 0.75
+                    lineWidth: 0.5
                 )
             )
             .overlay(
                 shape.stroke(
                     Color.accentColor,
-                    lineWidth: isHighlighted ? 1.5 : 0
+                    lineWidth: isHighlighted ? 1.25 : 0
                 )
             )
             .padding(.bottom, m.depth)
-            .shadow(color: Color.accentColor.opacity(isHighlighted ? 0.45 : 0), radius: 8, y: 2)
-            .shadow(color: Color.black.opacity(0.20), radius: 2, y: 1)
+            .shadow(color: Color.accentColor.opacity(isHighlighted ? 0.35 : 0), radius: 6, y: 2)
+            .shadow(color: Color.black.opacity(0.14), radius: 1.5, y: 1)
             .fixedSize(horizontal: true, vertical: true)
     }
 
@@ -438,10 +472,10 @@ struct StatusPill: View {
                 .foregroundColor(tone == .neutral ? Color.secondary : tone.color)
                 .lineLimit(1)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
-        .background(Capsule().fill(tone.color.opacity(tone == .neutral ? 0.12 : 0.14)))
-        .overlay(Capsule().stroke(tone.color.opacity(0.28), lineWidth: AppMetrics.hairlineWidth))
+        .padding(.horizontal, 7)
+        .padding(.vertical, 2.5)
+        .background(Capsule().fill(tone.color.opacity(tone == .neutral ? 0.10 : 0.12)))
+        .overlay(Capsule().stroke(tone.color.opacity(0.22), lineWidth: AppMetrics.hairlineWidth))
         .onAppear {
             guard tone == .active, !reduceMotion else { return }
             withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) {
@@ -483,11 +517,11 @@ struct BreadcrumbBar: View {
                     .padding(.vertical, 4)
                     .background(
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(Color.primary.opacity(isLast ? 0.10 : 0.055))
+                            .fill(Color.primary.opacity(isLast ? 0.08 : 0.04))
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .stroke(Color.primary.opacity(isLast ? 0.12 : 0.07), lineWidth: AppMetrics.hairlineWidth)
+                            .stroke(Color.primary.opacity(isLast ? 0.10 : 0.06), lineWidth: AppMetrics.hairlineWidth)
                     )
                 if !isLast {
                     Image(systemName: "chevron.right")
@@ -589,13 +623,12 @@ struct SidebarBadge: View {
                 .background(
                     Capsule().fill(
                         LinearGradient(
-                            colors: [Color.accentColor, Color.accentColor.opacity(0.82)],
+                            colors: [Color.accentColor, Color.accentColor.opacity(0.88)],
                             startPoint: .top,
                             endPoint: .bottom
                         )
                     )
                 )
-                .shadow(color: Color.accentColor.opacity(0.35), radius: 3, y: 1)
         } else {
             Text(displayText)
                 .font(.system(size: 10, weight: .semibold))

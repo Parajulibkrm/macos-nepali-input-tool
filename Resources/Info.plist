@@ -10,6 +10,8 @@
     <string>__APP_NAME__</string>
     <key>CFBundleExecutable</key>
     <string>__EXECUTABLE__</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleInfoDictionaryVersion</key>
@@ -30,7 +32,37 @@
     <string>InputController</string>
     <key>tsInputMethodCharacterRepertoireKey</key>
     <array>
+        <string>en</string>
         <string>ne-NP</string>
+        <string>hi-IN</string>
+        <string>bn-BD</string>
+        <string>mr-IN</string>
+        <string>gu-IN</string>
+        <string>pa-IN</string>
+        <string>ta-IN</string>
+        <string>te-IN</string>
+        <string>kn-IN</string>
+        <string>ml-IN</string>
+        <string>or-IN</string>
+        <string>sa-IN</string>
+        <string>ur-PK</string>
+        <string>si-LK</string>
+        <string>ar-SA</string>
+        <string>fa-IR</string>
+        <string>he-IL</string>
+        <string>ru-RU</string>
+        <string>uk-UA</string>
+        <string>sr-RS</string>
+        <string>be-BY</string>
+        <string>bg-BG</string>
+        <string>el-GR</string>
+        <string>ja-JP</string>
+        <string>zh-Hans</string>
+        <string>zh-Hant</string>
+        <string>yue-Hant</string>
+        <string>th-TH</string>
+        <string>am-ET</string>
+        <string>ti-ET</string>
     </array>
     <key>NSMicrophoneUsageDescription</key>
     <string>While you dictate, your voice is recorded and sent to Google for transcription.</string>

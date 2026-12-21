@@ -43,7 +43,7 @@ jobs:
       - name: Build, sign and notarize
         run: |
           VERSION="${{ steps.tag.outputs.version }}" scripts/release.sh
-          mv dist/NepaliInput-*.pkg dist/NepaliInput.pkg
+          mv dist/Kalam-*.pkg dist/Kalam.pkg
         env:
           NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
           NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
@@ -57,15 +57,15 @@ jobs:
           tag_name: release-${{ steps.tag.outputs.version }}
           name: Release ${{ steps.tag.outputs.version }}
           body: |
-            Nepali typing and voice dictation for macOS (universal: Apple Silicon and Intel).
+            Multilingual romanized typing in 29+ scripts and voice dictation in 50+ languages for macOS (universal: Apple Silicon and Intel).
 
-            **Install:** download `NepaliInput.pkg`, double-click it, then add the keyboard in
-            **System Settings → Keyboard → Input Sources → + → Nepali → Nepali Input**.
+            **Install:** download `Kalam.pkg`, double-click it, then add the keyboard in
+            **System Settings → Keyboard → Input Sources → + → English → Kalam**.
 
             **Homebrew:**
 
             ```sh
-            brew tap parajulibkrm/macos-nepali-input-tool https://github.com/${{ github.repository }}
-            brew install --cask parajulibkrm/macos-nepali-input-tool/nepali-input
+            brew tap parajulibkrm/kalam https://github.com/${{ github.repository }}
+            brew install --cask parajulibkrm/kalam/kalam
             ```
-          files: ./dist/NepaliInput.pkg
+          files: ./dist/Kalam.pkg

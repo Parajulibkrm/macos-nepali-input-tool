@@ -2,9 +2,9 @@ import AppKit
 import SwiftUI
 
 /// Developer tools for testing dictation without the hotkey, e.g.
-/// `NepaliInput --live sample.raw ne-NP`. Exits the process when a command ran.
+/// `Kalam --live sample.raw ne-NP`. Exits the process when a command ran.
 func runDebugCommandIfRequested() throws {
-    // Debug mode: `NepaliInput --transcribe <file.raw> [lang]` sends a 16 kHz mono s16le file
+    // Debug mode: `Kalam --transcribe <file.raw> [lang]` sends a 16 kHz mono s16le file
     // through the same pipeline as the app and prints the text.
     let args = CommandLine.arguments
     if args.count >= 3, args[1] == "--transcribe" {
@@ -26,7 +26,7 @@ func runDebugCommandIfRequested() throws {
         exit(0)
     }
 
-    // Debug mode: `NepaliInput --live|--stream <file.raw> [lang]` feeds the file at real-time speed
+    // Debug mode: `Kalam --live|--stream <file.raw> [lang]` feeds the file at real-time speed
     // through the At Once or Streaming pipeline and reports the wait after "release".
     if args.count >= 3, args[1] == "--live" || args[1] == "--stream" {
         let data = try Data(contentsOf: URL(fileURLWithPath: args[2]))
@@ -54,9 +54,9 @@ func runDebugCommandIfRequested() throws {
         exit(0)
     }
 
-    // Debug mode: `NepaliInput --render-overlay <out.png> [text|--working|--error <msg>]`
+    // Debug mode: `Kalam --render-overlay <out.png> [text|--working|--error <msg>] [--lang <CODE>]`
     // renders the overlay HUD to an image: listening (compact, or with streaming text),
-    // the transcribing spinner, or the error toast.
+    // the transcribing spinner, or the error toast. `--lang` sets the badge code (default NE).
     if args.count >= 3, args[1] == "--render-overlay" {
         let model = Overlay.Model()
         model.isVisible = true
@@ -83,11 +83,14 @@ func runDebugCommandIfRequested() throws {
                 model.phase = .working
             case "--error":
                 model.phase = .error(args.count >= 5 ? args[4] : "Didn't catch that")
-            case "--listening":
+            case "--listening", "--lang":
                 break
             default:
                 model.text = args[3]
             }
+        }
+        if let langIndex = args.firstIndex(of: "--lang"), langIndex + 1 < args.count {
+            model.langCode = args[langIndex + 1].uppercased()
         }
         let tiff = MainActor.assumeIsolated { Overlay.snapshot(model)?.tiffRepresentation }
         if let tiff,
@@ -97,7 +100,7 @@ func runDebugCommandIfRequested() throws {
         exit(0)
     }
 
-    // Debug mode: `NepaliInput --render-setup <out.png> [--dark]` renders the full window
+    // Debug mode: `Kalam --render-setup <out.png> [--dark]` renders the full window
     // on the setup tab to an 800 x 620 image.
     if args.count >= 3, args[1] == "--render-setup" {
         let dark = args.contains("--dark")
@@ -105,12 +108,13 @@ func runDebugCommandIfRequested() throws {
         exit(0)
     }
 
-    // Debug mode: `NepaliInput --render-settings <out.png> [dictation|typing|general|setup] [--dark]`
+    // Debug mode: `Kalam --render-settings <out.png> [setup|languages|dictation|typing|general] [--dark]`
     // renders the full window on any settings tab to a high-DPI 800 x 620 PNG.
     if args.count >= 3, args[1] == "--render-settings" {
         let dark = args.contains("--dark")
         let tabArg = args.dropFirst(3).first(where: { !$0.hasPrefix("--") }) ?? ""
         let tab: SettingsTab = switch tabArg {
+        case "languages": .languages
         case "typing": .typing
         case "general": .general
         case "setup": .setup
@@ -121,22 +125,22 @@ func runDebugCommandIfRequested() throws {
     }
 }
 
-/// Renders `MainView` on `tab` at 800 x 620 points to a 2x (1600 x 1240) PNG.
+/// Renders `MainView` on `tab` at 760 x 560 points to a 2x (1520 x 1120) PNG.
 @MainActor private func renderMainView(tab: SettingsTab, path: String, dark: Bool = false) {
     _ = NSApplication.shared
     let setup = SetupModel()
     setup.refresh()
     setup.tab = tab
-    let mainView = MainView(setup: setup, settings: SettingsModel(), appName: "Nepali Input", onDone: {})
-    let view = mainView.frame(width: 800, height: 620)
+    let mainView = MainView(setup: setup, settings: SettingsModel(), appName: "Kalam", onDone: {})
+    let view = mainView.frame(width: 760, height: 560)
     let host = NSHostingView(rootView: view)
     host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-    host.frame = NSRect(x: 0, y: 0, width: 800, height: 620)
+    host.frame = NSRect(x: 0, y: 0, width: 760, height: 560)
     host.layoutSubtreeIfNeeded()
-    if let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1600, pixelsHigh: 1240,
+    if let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1520, pixelsHigh: 1120,
                                   bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                                   colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) {
-        rep.size = NSSize(width: 800, height: 620)
+        rep.size = NSSize(width: 760, height: 560)
         host.cacheDisplay(in: host.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     } else if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {

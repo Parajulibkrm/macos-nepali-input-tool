@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-A macOS input method ("Nepali Input") that combines romanized Nepali typing (Google Input Tools) with hold-to-talk dictation on Right Option (Google's speech engine). Read [CONTRIBUTING.md](CONTRIBUTING.md) for the layout, build steps and gotchas.
+A macOS input method ("Kalam") that combines multilingual romanized transliteration in 29+ scripts (Google Input Tools) with hold-to-talk voice dictation in 50+ languages on Right Option (Google's speech engine), with quick language switching and favorites. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the layout, build steps and gotchas.
 
 ## Rules
 
@@ -17,5 +17,5 @@ A macOS input method ("Nepali Input") that combines romanized Nepali typing (Goo
 ```sh
 scripts/dev-install.sh        # build, sign, install to ~/Library/Input Methods
 swift build -c release        # compile only
-scripts/release.sh            # universal signed pkg (notarized when NOTARY_PROFILE is set)
+scripts/release.sh            # universal signed pkg (notarized when NOTARY_PROFILE or NOTARY_APPLE_ID/PASSWORD/TEAM_ID are set)
 ```

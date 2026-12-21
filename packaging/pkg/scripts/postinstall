@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
 # Runs as root after the app is copied into /Library/Input Methods.
 
+USER_HOME="$(dscl . -read "/Users/$(stat -f%Su /dev/console)" NFSHomeDirectory 2>/dev/null | awk '{print $2}')"
+
 # Remove the previous GoogleInputTools identity, if present.
 killall -9 __LEGACY_EXECUTABLE__ 2>/dev/null || true
-rm -rf "/Library/Input Methods/__LEGACY_APP__"
-USER_HOME="$(dscl . -read "/Users/$(stat -f%Su /dev/console)" NFSHomeDirectory 2>/dev/null | awk '{print $2}')"
-[ -n "$USER_HOME" ] && rm -rf "$USER_HOME/Library/Input Methods/__LEGACY_APP__"
+rm -rf "/Library/Input Methods/__LEGACY_APP__" "/Applications/__LEGACY_APP__"
+[ -n "$USER_HOME" ] && rm -rf "$USER_HOME/Library/Input Methods/__LEGACY_APP__" "$USER_HOME/Applications/__LEGACY_APP__"
 pkgutil --forget __LEGACY_PKG_ID__ >/dev/null 2>&1 || true
+
+# Remove the previous Nepali Input identity, if present (upgrade to Kalam).
+killall -9 __PREV_EXECUTABLE__ 2>/dev/null || true
+rm -rf "/Library/Input Methods/__PREV_APP__" "/Applications/__PREV_APP__"
+[ -n "$USER_HOME" ] && rm -rf "$USER_HOME/Library/Input Methods/__PREV_APP__" "$USER_HOME/Applications/__PREV_APP__"
+pkgutil --forget __PREV_PKG_ID__ >/dev/null 2>&1 || true
 
 # Issue #3: the executable lost its execute bit on some installs, so macOS never launched it.
 chmod +x "/Library/Input Methods/__APP_NAME__.app/Contents/MacOS/__EXECUTABLE__" 2>/dev/null || true

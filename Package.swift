@@ -2,10 +2,17 @@
 import PackageDescription
 
 let package = Package(
-    name: "NepaliInput",
+    name: "Kalam",
     platforms: [.macOS(.v13)],
     targets: [
-        .executableTarget(name: "NepaliInput", path: "Sources/NepaliInput"),
-        .executableTarget(name: "NepaliInputLauncher", path: "Sources/NepaliInputLauncher"),
+        .executableTarget(
+            name: "Kalam",
+            path: "Sources/Kalam",
+            resources: [.copy("Resources/AppIcon.png")]
+        ),
+        .executableTarget(
+            name: "KalamLauncher",
+            path: "Sources/KalamLauncher"
+        ),
     ]
 )
